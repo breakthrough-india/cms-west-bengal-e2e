@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "mainRepository": "breakthrough-india/cms",
+  "mainRepository": "breakthrough-india/cms-west-bengal-e2e",
   "chapters": [
     {
       "slug": "west-bengal",
       "name": "West Bengal",
       "repository": "breakthrough-india/cms-west-bengal",
-      "enabled": false,
+      "enabled": true,
       "collections": ["articles", "news", "events"],
-      "editorOrigin": "https://pilot-disabled.invalid"
+      "editorOrigin": "https://pilot-west-bengal-editor.admin-breakthrough-india.pages.dev"
     }
   ]
 }
