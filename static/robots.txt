@@ -1,5 +1,2 @@
 User-agent: *
-Disallow: /admin/
-Allow: /
-
-Sitemap: https://anand-raj.github.io/cms-hugo-sveltia/sitemap.xml
+Disallow: /
