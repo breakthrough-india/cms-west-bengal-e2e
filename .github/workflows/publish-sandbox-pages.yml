@@ -1,0 +1,79 @@
+name: Publish West Bengal sandbox to Cloudflare Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wb-e2e-cloudflare-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'breakthrough-india/cms-west-bengal-e2e' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: '0.161.1'
+          extended: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Validate source and editorial contracts
+        run: |
+          node --test tests/*.test.mjs
+          node scripts/validate-publications.mjs
+          node scripts/fetch-state-inputs.mjs
+          node scripts/resolve-state-inputs.mjs
+        env:
+          CMS_SNAPSHOT_ASSET_BASE_URL: ${{ vars.CMS_SNAPSHOT_ASSET_BASE_URL }}
+      - name: Build sandbox at its root Pages URL
+        run: hugo --config hugo.toml,config/production/hugo.toml,.editorial-build/hugo.json --minify
+      - name: Validate sandbox output and recovery inventory
+        run: |
+          test -f public/index.html
+          test -f public/states/west-bengal/index.html
+          grep -q 'X-Robots-Tag: noindex' public/_headers
+          if grep -R -l 'href="/cms/\|src="/cms/' public --include='*.html'; then exit 1; fi
+          node scripts/public-artifact.mjs create public .editorial-build/public-artifact.json
+          node scripts/public-artifact.mjs verify public .editorial-build/public-artifact.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wb-e2e-public-${{ github.sha }}
+          path: |
+            public/
+            .editorial-build/inputs.lock.json
+            .editorial-build/public-artifact.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy:
+    needs: build
+    if: github.repository == 'breakthrough-india/cms-west-bengal-e2e' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: wb-e2e-pages
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: wb-e2e-public-${{ github.sha }}
+      - name: Verify retained candidate
+        run: node scripts/public-artifact.mjs verify public .editorial-build/public-artifact.json
+      - name: Deploy only to West Bengal sandbox Pages
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_WB_E2E_PAGES_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy public --project-name cms-west-bengal-e2e --branch main
