@@ -2,6 +2,8 @@
 
 This repository is an isolated public copy. The only active workflow is a manual dispatch from `main` to Cloudflare Pages project `cms-west-bengal-e2e`. It has no GitHub Pages or automatic push/dispatch publication path. The archived upstream workflows are kept outside `.github/workflows/` for comparison.
 
+Saving a published item in the pilot portal commits it to the West Bengal source repository. It reaches the sandbox public site only after a validated Pages build and deployment. Until the dedicated GitHub Actions Pages token is installed, Actions remains disabled; the 3 December 2026 `test-news-1` acceptance build was uploaded directly with an authenticated local Wrangler session and recorded in the parent Spec Kit quickstart. Do not treat the portal's save result as deployment confirmation.
+
 ## Owner setup before enabling Actions
 
 1. Record the current successful Pages deployment URL and source commit for rollback.
