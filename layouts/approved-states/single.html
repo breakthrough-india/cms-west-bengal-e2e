@@ -10,7 +10,7 @@
       {{ with .Params.event_location }}<p>{{ . }}</p>{{ end }}
     </header>
     {{ range .Resources }}{{ $published := .RelPermalink }}{{ end }}
-    <div class="post-content">{{ replace .Params.editorial_html "__EDITORIAL_CAPTURE__/" ("editorial-assets/" | relURL) | safeHTML }}</div>
+    <div class="post-content">{{ replace (replace .Params.editorial_html "__EDITORIAL_CAPTURE__/" ("editorial-assets/" | relURL)) "__EDITORIAL_STATE__/" ("editorial-state-assets/" | relURL) | safeHTML }}</div>
     {{ with .Params.editorial_documents }}
     <div class="post-content">
       <h2>Documents</h2>

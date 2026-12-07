@@ -59,12 +59,20 @@ export async function publicAssetReader(asset, base = process.env.CMS_SNAPSHOT_A
   if (!response.ok || !response.body) throw new Error('Captured asset unavailable; retaining prior public release is required.');
   const reader = response.body.getReader(); const chunks = []; let bytes = 0;
   try {
-    while (true) { const next = await reader.read(); if (next.done) break; bytes += next.value.byteLength; if (bytes > asset.bytes) throw new Error('Captured asset overflow.'); chunks.push(next.value); }
+    while (true) { const next = await reader.read(); if (next.done) break; bytes += next.value.byteLength; if (bytes > (asset.bytes ?? 5 * 1048576)) throw new Error('Captured asset overflow.'); chunks.push(next.value); }
     return Buffer.concat(chunks, bytes);
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
+export async function publicStateImageReader(state, asset, reader = publicAssetReader) {
+  const match = /^images\/([a-f0-9]{64})\.png$/.exec(asset.path);
+  if (!match || asset.kind !== 'image') throw new Error('Invalid state image reference.');
+  const bytes = await reader({ key: `editorial-pilot/state-assets/${state}/${match[1]}.png` });
+  if (bytes.length < 57 || bytes.length > 5 * 1048576 || sha256(bytes) !== match[1]
+    || !Buffer.from(bytes).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error('Published state image hash or signature mismatch.');
+  return bytes;
+}
 const legacyFields = ['title', 'slug', 'date', 'lastmod', 'draft', 'description', 'author', 'categories', 'tags', 'image', 'image_caption', 'priority', 'toc', 'event_date', 'event_end_date', 'event_location', 'registration_enabled'];
-async function importSource(source, directory, output, seen, urls) {
+async function importSource(source, directory, output, seen, urls, stateAssetReader) {
   const remote = git(directory, ['remote', 'get-url', 'origin']).toString().trim().replace(/^https:\/\/github\.com\//, '').replace(/^git@github\.com:/, '').replace(/\.git$/, '');
   if (remote.toLowerCase() !== source.repository.toLowerCase()) throw new Error('State checkout does not match the reviewed repository.');
   const pinned = pinnedEntries(directory, source.commit); const legacy = LEGACY_SOURCES.some(s => s.slug === source.slug);
@@ -101,8 +109,28 @@ async function importSource(source, directory, output, seen, urls) {
           const { schema_version, ...fields } = m; const record = { ...fields, body };
           if (schema_version !== 1 || !validateEditorialRecord(record, { state: source.slug, collection, id }).ok) throw new Error('Invalid pilot source record.');
           validateBody(record);
-          for (const asset of record.assets) if (!pinned.entries.some(e => e.path === `content/${collection}/${id}/${asset.path}`)) throw new Error('Missing pilot bundle asset.');
-          metadata = { title: record.title, description: record.description, date: record.date, lastmod: record.lastmod, draft: record.draft, languages: record.languages, type: 'approved-states', editorial_html: renderBody(body, new Map(record.assets.filter(a => a.kind === 'image').map(a => [a.path, a.path]))) };
+          const imageLinks = new Map();
+          for (const asset of record.assets) {
+            const assetPath = `content/${collection}/${id}/${asset.path}`;
+            if (/^images\/[a-f0-9]{64}\.png$/.test(asset.path) && asset.kind === 'image') {
+              const hash = asset.path.slice(7, -4);
+              imageLinks.set(asset.path, `__EDITORIAL_STATE__/${hash}.png`);
+              if (!record.draft) {
+                if (pinned.entries.some(e => e.path === assetPath)) throw new Error('Published state image must not be stored in Git.');
+                const bytes = await stateAssetReader(source.slug, asset);
+                if (!(bytes instanceof Uint8Array) || bytes.length < 57 || bytes.length > 5 * 1048576 || sha256(bytes) !== hash
+                  || !Buffer.from(bytes).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error('Published state image hash or signature mismatch.');
+                const target = `static/editorial-state-assets/${hash}.png`;
+                if (!seen.has(target.toLowerCase())) await writeOnce(output, target, bytes, seen);
+              }
+              continue;
+            }
+            if (!pinned.entries.some(e => e.path === assetPath)) {
+              throw new Error('Missing pilot bundle asset.');
+            }
+            if (asset.kind === 'image') imageLinks.set(asset.path, asset.path);
+          }
+          metadata = { title: record.title, description: record.description, date: record.date, lastmod: record.lastmod, draft: record.draft, languages: record.languages, type: 'approved-states', editorial_html: renderBody(body, imageLinks) };
           if (record.event) Object.assign(metadata, { event_date: record.event.startsAt, event_end_date: record.event.endsAt, event_location: record.event.location });
           metadata.url = `/states/${source.slug}/${collection}/${id}/`;
           relative = `content/${collection}/state-${source.slug}-${id}/index.md`;
@@ -149,7 +177,7 @@ async function mainURLs(output, siteRoot) {
     await walk(); return urls;
   } finally { await rm(temp, { recursive: true, force: true }); }
 }
-export async function resolveStateInputs({ siteRoot, stateDirectories = {}, output, assetReader = publicAssetReader, now = new Date() }) {
+export async function resolveStateInputs({ siteRoot, stateDirectories = {}, output, assetReader = publicAssetReader, stateAssetReader = (state, asset) => publicStateImageReader(state, asset), now = new Date() }) {
   siteRoot = path.resolve(siteRoot); output = path.resolve(output);
   if (output === siteRoot || !output.startsWith(siteRoot + path.sep)) throw new Error('Build output must be a new directory inside the site.');
   const validated = await validateNationalSnapshots(siteRoot, { assetReader, now });
@@ -159,7 +187,7 @@ export async function resolveStateInputs({ siteRoot, stateDirectories = {}, outp
   if (new Set(sources.map(s => s.slug)).size !== sources.length || new Set(sources.map(s => s.repository.toLowerCase())).size !== sources.length) throw new Error('Duplicate reviewed source.');
   for (const source of sources) {
     const directory = stateDirectories[source.slug]; if (!directory) throw new Error(`Missing pinned state input: ${source.slug}`);
-    inputs.push(await importSource(source, directory, output, seen, urls));
+    inputs.push(await importSource(source, directory, output, seen, urls, stateAssetReader));
   }
   for (const chapter of validated.registry.chapters.filter(c => c.enabled)) {
     const name = `content/states/${chapter.slug}/_index.md`;
@@ -168,6 +196,8 @@ export async function resolveStateInputs({ siteRoot, stateDirectories = {}, outp
   // One verified static copy per hash, shared by every approved destination.
   // Reserve the namespace so existing static content can never silently mask captures.
   try { await lstat(path.join(siteRoot, 'static/editorial-assets')); throw new Error('Reserved editorial asset namespace already exists.'); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  try { await lstat(path.join(siteRoot, 'static/editorial-state-assets')); throw new Error('Reserved editorial state asset namespace already exists.'); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   await mkdir(path.join(output, 'static'), { recursive: true });
   for (const { snapshot: s, approval: a, assets } of validated.approved) {

@@ -41,9 +41,10 @@ export function validateManifest(manifest, registry) {
 }
 export function validateBody(record) {
   if (/[<>\\]/.test(record.body) || /\{\{/.test(record.body) || /^\s*\[[^\]]+\]:/m.test(record.body)) throw new Error('Unsupported editorial markup.');
-  for (const match of record.body.matchAll(/(!?)\[[^\]\n]*\]\(([^)\n]*)\)/g)) {
-    const destination = match[2];
+  for (const match of record.body.matchAll(/(!?)\[([^\]\n]*)\]\(([^)\n]*)\)/g)) {
+    const destination = match[3];
     if (match[1]) {
+      if (!match[2].trim() || [...match[2]].length > 160) throw new Error('Image needs descriptive alt text.');
       if (!record.assets.some(a => a.kind === 'image' && a.path === destination)) throw new Error('Uncaptured image reference.');
     } else {
       if (/^#[A-Za-z0-9_-]+$/.test(destination)) continue;

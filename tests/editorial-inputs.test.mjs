@@ -57,6 +57,27 @@ test('state inputs reject special Git modes and non-Markdown page injection thro
   assert.throws(() => pinnedEntries(source), /Unsafe state Git entry/);
 });
 
+test('published state image bytes come from verified R2 input and never from the Git tree', async () => {
+  const f = await fixture();
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/h0sAAAAASUVORK5CYII=', 'base64');
+  const hash = sha256(bytes), asset = { id: 'image-' + hash.slice(0, 20), path: `images/${hash}.png`, kind: 'image' };
+  const source = f.sources['west-bengal'], name = 'content/articles/science-item/index.md';
+  const original = await readFile(path.join(source, name), 'utf8');
+  const metadata = JSON.parse(original.split('\n\n')[0]); metadata.assets = [asset];
+  await put(source, name, `${JSON.stringify(metadata)}\n\nLatest B edited text\n![Science diagram](${asset.path})`); commit(source);
+  let reads = 0;
+  const options = { siteRoot: f.root, stateDirectories: f.sources, output: path.join(f.root, '.editorial-build-state-image'),
+    assetReader: f.assetReader, stateAssetReader: async (state, requested) => { reads++; assert.equal(state, 'west-bengal'); assert.deepEqual(requested, asset); return bytes; } };
+  await resolveStateInputs(options);
+  assert.equal(reads, 1);
+  assert.deepEqual(await readFile(path.join(options.output, `static/editorial-state-assets/${hash}.png`)), bytes);
+  await f.build('.editorial-build-state-image');
+  const html = await f.read('states/west-bengal/articles/science-item/index.html', '.editorial-build-state-image');
+  assert.match(html, new RegExp(`editorial-state-assets/${hash}\\.png`));
+  assert.doesNotMatch(html, /__EDITORIAL_STATE__/);
+  await assert.rejects(resolveStateInputs({ ...options, output: path.join(f.root, '.editorial-build-bad-image'), stateAssetReader: async () => Buffer.from('bad') }), /hash or signature mismatch/);
+});
+
 test('legacy import fails closed on script tags and Hugo directives and retains safe state routes', async () => {
   const f = await fixture({ enabled: false });
   const name = 'content/news/legacy-story/index.md';

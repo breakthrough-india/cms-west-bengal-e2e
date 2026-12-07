@@ -2,6 +2,8 @@
 
 Date: 2026-10-31; status updated 2026-11-30: local implementation/security remediation in progress; provider/manual/reviewer acceptance and activation remain pending. Spec: spec.md.
 
+Consumer clarification 2026-12-03: backend-owned editorial-media-v1 adds generated PNG references. **Image bytes never enter state or main Git**; state Git keeps only Markdown/asset hashes. The central build fetches published, fixed-key R2 objects from the existing public snapshot origin, verifies hash/signature and writes them only into the ignored build artifact. National review captures exact published R2 bytes. Drafts stay in a separate private bucket and are never fetched by the public build. A missing or changed published object aborts the build; retain the last verified Pages artifact. This local consumer change does not activate the feature or alter Karnataka/Kerala.
+
 ## Summary
 
 Extend the existing React portal with shared article/news/event editing through a new pilot content Worker. Keep separate state repositories, existing Karnataka/Kerala editors and one public Hugo deployment. West Bengal only, disabled by default. Pilot D1 holds explicit editorial grants; Git holds content, national approvals and snapshots; R2 holds immutable supporting assets.

@@ -5,6 +5,8 @@
 **Status**: Local editor, approval, build and access-management candidates implemented; security remediation and release acceptance in progress; pilot not deployed.
 **Input**: Keep state repositories, centralize editing, prevent cross-state/national edits, allow only national editors to approve exact state revisions for national placement, and provide tested restoration paths.
 
+Additive image clarification 2026-12-03: the owner requires R2-only image bytes. The build must refuse a generated state image in Git, fetch its published R2 object by a fixed state/hash key, verify bytes, and copy it into the Pages artifact. Draft images have no public URL. This extends the backend-owned editorial-media-v1 contract without changing national placement authority.
+
 ## User Scenarios & Testing
 
 ### User Story 1 — Edit only my state's content (Priority: P1)

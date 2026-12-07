@@ -2,6 +2,8 @@
 
 Date: 2026-10-31. Paths are workspace-relative and identify owning repository. Tests required by spec acceptance and constitutions. Unchecked tasks are not implemented. No hooks configured.
 
+Image follow-up 2026-12-03: the parent editorial-experience T009/T011/T015/T019 owns media release gates. This consumer locally verifies generated state PNG hashes from public R2 and rejects Git image blobs; its new fixture proves Hugo output and wrong-byte failure. Provider-backed West Bengal publication, cost/CPU measurement, cleanup, rollback and independent reviewer checks remain open. No image bytes are committed to a repository.
+
 ## Phase 1 — Setup and design closure
 
 - [x] T001 Resolve exact JSON request/response/error schemas and cursor rules in cms-backend/specs/002-state-content-pilot/contracts/editorial-v1.md; include version=1, content ID "3–80 lowercase alphanumeric/single hyphens", 40-hex commit/blob and SHA-256 hash fixtures. [FR-005, FR-008]
