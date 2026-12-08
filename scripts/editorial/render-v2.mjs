@@ -4,7 +4,7 @@ const esc = value => String(value).replace(/[&<>"']/gu, char => ({ '&': '&amp;',
 const localImage = (path, captured) => {
   const hash = /^images\/([a-f0-9]{64})\.png$/u.exec(path)?.[1];
   const url = captured.get(path);
-  if (!hash || typeof url !== 'string' || !new RegExp(`^editorial-(?:state-)?assets/${hash}\\.png$`, 'u').test(url)) throw new Error('V2 image lacks a verified local capture.');
+  if (!hash || typeof url !== 'string' || !new RegExp(`^(?:editorial-(?:state-)?assets|__EDITORIAL_STATE__|__EDITORIAL_CAPTURE__)/${hash}\\.png$`, 'u').test(url)) throw new Error('V2 image lacks a verified local capture.');
   return url;
 };
 

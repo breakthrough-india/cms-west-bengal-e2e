@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseStrictJSON } from './editorial/json.mjs';
 import { validateRegistry, validateEditorialRecord } from './editorial/record-schema.mjs';
+import { parseEditorialV2 } from './editorial/markdown-v2.js';
 
 const SHA = /^[a-f0-9]{40}$/, HASH = /^[a-f0-9]{64}$/;
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -40,6 +41,7 @@ export function validateManifest(manifest, registry) {
   return manifest;
 }
 export function validateBody(record) {
+  if (record.markdown_version === 2) { parseEditorialV2(record.body, record.assets); return; }
   if (/[<>\\]/.test(record.body) || /\{\{/.test(record.body) || /^\s*\[[^\]]+\]:/m.test(record.body)) throw new Error('Unsupported editorial markup.');
   for (const match of record.body.matchAll(/(!?)\[([^\]\n]*)\]\(([^)\n]*)\)/g)) {
     const destination = match[3];

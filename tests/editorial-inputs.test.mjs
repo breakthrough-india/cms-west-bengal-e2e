@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fixture, put, commit } from './editorial-fixtures.mjs';
 import { validateNationalSnapshots, sha256, stableJSON, validateBody } from '../scripts/validate-national-snapshots.mjs';
-import { resolveStateInputs, pinnedEntries } from '../scripts/resolve-state-inputs.mjs';
+import { resolveStateInputs, pinnedEntries, parseContent } from '../scripts/resolve-state-inputs.mjs';
 
 test('resolver pins source commits, retains state routes and excludes disabled pilot fetches', async () => {
   const f = await fixture({ enabled: false }); delete f.sources['west-bengal'];
@@ -76,6 +76,55 @@ test('published state image bytes come from verified R2 input and never from the
   assert.match(html, new RegExp(`editorial-state-assets/${hash}\\.png`));
   assert.doesNotMatch(html, /__EDITORIAL_STATE__/);
   await assert.rejects(resolveStateInputs({ ...options, output: path.join(f.root, '.editorial-build-bad-image'), stateAssetReader: async () => Buffer.from('bad') }), /hash or signature mismatch/);
+});
+
+test('explicit v2 state and exact national snapshot render with the same safe blocks', async () => {
+  const f = await fixture({ assets: false });
+  const name = 'content/articles/science-item/index.md';
+  const source = f.sources['west-bengal'];
+  const previous = parseContent(await readFile(path.join(source, name)));
+  const stateBody = '# State heading\n\nA **state** paragraph.\n';
+  await put(source, name, `${JSON.stringify({ ...previous.metadata, markdown_version: 2 })}\n\n${stateBody}`); commit(source);
+  const snapshot = f.snapshots[0], key = 'west-bengal/articles/science-item';
+  const nationalBody = '# National heading\n\nA *reviewed* paragraph.\n';
+  snapshot.record = { ...snapshot.record, markdown_version: 2, body: nationalBody };
+  const hash = sha256(stableJSON(snapshot));
+  f.manifest.items[key].approval.snapshotSha256 = hash;
+  f.manifest.items[key].snapshotPath = `data/approved-state-snapshots/${key}/${hash}.json`;
+  await put(f.root, f.manifest.items[key].snapshotPath, stableJSON(snapshot));
+  await put(f.root, 'data/national-approvals.json', JSON.stringify(f.manifest));
+  await f.resolve('.editorial-build-v2-gate');
+  const state = parseContent(await readFile(path.join(f.root, '.editorial-build-v2-gate/content/articles/state-west-bengal-science-item/index.md')));
+  const national = parseContent(await readFile(path.join(f.root, '.editorial-build-v2-gate/content/articles/approved-west-bengal-science-item/index.md')));
+  assert.match(state.metadata.editorial_html, /<h3>State heading<\/h3>\n<p>A <strong>state<\/strong> paragraph.<\/p>/u);
+  assert.match(national.metadata.editorial_html, /<h3>National heading<\/h3>\n<p>A <em>reviewed<\/em> paragraph.<\/p>/u);
+  assert.notEqual(state.metadata.editorial_html, national.metadata.editorial_html);
+  await f.build('.editorial-build-v2-gate');
+  assert.match(await f.read('states/west-bengal/articles/science-item/index.html', '.editorial-build-v2-gate'), /State heading/u);
+  assert.match(await f.read('approved-states/west-bengal/articles/science-item/index.html', '.editorial-build-v2-gate'), /National heading/u);
+  snapshot.record.body = '# Changed after approval\n';
+  await put(f.root, f.manifest.items[key].snapshotPath, stableJSON(snapshot));
+  await assert.rejects(validateNationalSnapshots(f.root, { assetReader: f.assetReader }), /hash mismatch/u);
+});
+
+test('v2 state image and caption reach the built page only after hash-verified capture', async () => {
+  const f = await fixture({ assets: false });
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/h0sAAAAASUVORK5CYII=', 'base64');
+  const hash = sha256(bytes), asset = { id: 'image-diagram', path: `images/${hash}.png`, kind: 'image', caption: 'A plain caption' };
+  const source = f.sources['west-bengal'], name = 'content/articles/science-item/index.md';
+  const previous = parseContent(await readFile(path.join(source, name)));
+  await put(source, name, `${JSON.stringify({ ...previous.metadata, markdown_version: 2, assets: [asset] })}\n\n# Diagram\n\n![Science diagram](${asset.path})\n`); commit(source);
+  const output = path.join(f.root, '.editorial-build-v2-image');
+  await resolveStateInputs({ siteRoot: f.root, stateDirectories: f.sources, output, assetReader: f.assetReader,
+    stateAssetReader: async (_state, requested) => { assert.deepEqual(requested, asset); return bytes; } });
+  assert.deepEqual(await readFile(path.join(output, `static/editorial-state-assets/${hash}.png`)), bytes);
+  await f.build('.editorial-build-v2-image');
+  const html = await f.read('states/west-bengal/articles/science-item/index.html', '.editorial-build-v2-image');
+  assert.match(html, new RegExp(`editorial-state-assets/${hash}\\.png`, 'u'));
+  assert.match(html, /<figcaption>A plain caption<\/figcaption>/u);
+  assert.doesNotMatch(html, /__EDITORIAL_STATE__/u);
+  await assert.rejects(resolveStateInputs({ siteRoot: f.root, stateDirectories: f.sources, output: path.join(f.root, '.editorial-build-v2-image-bad'), assetReader: f.assetReader,
+    stateAssetReader: async () => Buffer.from('bad') }), /hash or signature mismatch/u);
 });
 
 test('legacy import fails closed on script tags and Hugo directives and retains safe state routes', async () => {

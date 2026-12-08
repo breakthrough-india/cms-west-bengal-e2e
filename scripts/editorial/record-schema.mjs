@@ -37,12 +37,13 @@ function validateRegistry(value) {
 
 function validateEditorialRecord(value, route) {
   const errors = {};
-  if (!closed(value, ['id', 'state', 'collection', 'title', 'description', 'body', 'draft', 'date', 'lastmod', 'languages', 'assets', 'event'])) {
+  if (!closed(value, ['id', 'state', 'collection', 'title', 'description', 'body', 'draft', 'date', 'lastmod', 'languages', 'assets', 'event', 'markdown_version'])) {
     return { ok: false, errors: { record: 'Expected a closed content object.' } };
   }
   if (!identifier(value.id)) errors.id = 'Use 3–80 lowercase letters, digits and single hyphens.';
   if (!identifier(value.state, 60)) errors.state = 'Invalid state.';
   if (!COLLECTIONS.includes(value.collection)) errors.collection = 'Invalid collection.';
+  if (value.markdown_version !== undefined && (value.markdown_version !== 2 || value.collection !== 'articles')) errors.markdown_version = 'Only articles may use Markdown version 2.';
   for (const [field, min, max] of [['title', 1, 160], ['description', 0, 320], ['body', 0, 200000]]) {
     if (!text(value[field], min, max)) errors[field] = `Expected ${min}–${max} characters.`;
   }
@@ -56,10 +57,11 @@ function validateEditorialRecord(value, route) {
   else {
     const seenIds = new Set(); const seenPaths = new Set();
     for (const asset of assets) {
-      if (!closed(asset, ['id', 'path', 'kind']) || !identifier(asset.id)
+      if (!closed(asset, value.markdown_version === 2 ? ['id', 'path', 'kind', 'caption'] : ['id', 'path', 'kind']) || !identifier(asset.id)
         || !text(asset.path, 1, 200) || !/^[A-Za-z0-9._/-]+$/.test(asset.path)
         || asset.path.startsWith('/') || asset.path.split('/').some(part => !part || part === '.' || part === '..')
-        || !['image', 'pdf'].includes(asset.kind) || seenIds.has(asset.id) || seenPaths.has(asset.path)) {
+        || !['image', 'pdf'].includes(asset.kind) || seenIds.has(asset.id) || seenPaths.has(asset.path)
+        || asset.caption !== undefined && (value.markdown_version !== 2 || asset.kind !== 'image' || !text(asset.caption, 1, 240) || /[\r\n<>\u0000-\u001f\u007f]/u.test(asset.caption))) {
         errors.assets = 'Invalid, duplicate or unsafe asset reference.'; break;
       }
       seenIds.add(asset.id); seenPaths.add(asset.path);

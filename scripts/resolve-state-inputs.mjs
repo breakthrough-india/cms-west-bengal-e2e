@@ -7,6 +7,7 @@ import { parseStrictJSON } from './editorial/json.mjs';
 import { validateEditorialRecord } from './editorial/record-schema.mjs';
 import { validateNationalSnapshots, validateBody, safeRead, json, sha256 } from './validate-national-snapshots.mjs';
 import { renderBody } from './editorial/render.mjs';
+import { renderEditorialV2 } from './editorial/render-v2.mjs';
 import { validateLegacyBody } from './editorial/legacy-body.mjs';
 
 const COLLECTIONS = ['articles', 'news', 'events'];
@@ -110,6 +111,7 @@ async function importSource(source, directory, output, seen, urls, stateAssetRea
           if (schema_version !== 1 || !validateEditorialRecord(record, { state: source.slug, collection, id }).ok) throw new Error('Invalid pilot source record.');
           validateBody(record);
           const imageLinks = new Map();
+          const v2ImageLinks = new Map();
           for (const asset of record.assets) {
             const assetPath = `content/${collection}/${id}/${asset.path}`;
             if (/^images\/[a-f0-9]{64}\.png$/.test(asset.path) && asset.kind === 'image') {
@@ -122,6 +124,7 @@ async function importSource(source, directory, output, seen, urls, stateAssetRea
                   || !Buffer.from(bytes).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error('Published state image hash or signature mismatch.');
                 const target = `static/editorial-state-assets/${hash}.png`;
                 if (!seen.has(target.toLowerCase())) await writeOnce(output, target, bytes, seen);
+                v2ImageLinks.set(asset.path, `__EDITORIAL_STATE__/${hash}.png`);
               }
               continue;
             }
@@ -130,7 +133,10 @@ async function importSource(source, directory, output, seen, urls, stateAssetRea
             }
             if (asset.kind === 'image') imageLinks.set(asset.path, asset.path);
           }
-          metadata = { title: record.title, description: record.description, date: record.date, lastmod: record.lastmod, draft: record.draft, languages: record.languages, type: 'approved-states', editorial_html: renderBody(body, imageLinks) };
+          const editorialHtml = record.markdown_version === 2
+            ? (record.draft ? '' : renderEditorialV2(record, v2ImageLinks))
+            : renderBody(body, imageLinks);
+          metadata = { title: record.title, description: record.description, date: record.date, lastmod: record.lastmod, draft: record.draft, languages: record.languages, type: 'approved-states', editorial_html: editorialHtml };
           if (record.event) Object.assign(metadata, { event_date: record.event.startsAt, event_end_date: record.event.endsAt, event_location: record.event.location });
           metadata.url = `/states/${source.slug}/${collection}/${id}/`;
           relative = `content/${collection}/state-${source.slug}-${id}/index.md`;
@@ -210,7 +216,7 @@ export async function resolveStateInputs({ siteRoot, stateDirectories = {}, outp
       if (!seen.has(file)) await writeOnce(output, file, assets.get(asset.path), seen);
     }
     const r = s.record;
-    const metadata = { title: r.title, description: r.description, date: r.date, lastmod: a.approvedAt, draft: false, type: 'approved-states', url, editorial_approved: true, editorial_key: `${a.state}/${a.collection}/${a.id}`, editorial_hash: a.snapshotSha256, editorial_placements: a.placements, editorial_state: a.state, editorial_text: r.body, editorial_html: renderBody(r.body, links), editorial_documents: s.capturedAssets.filter(v => v.mediaType === 'application/pdf').map(v => ({ label: v.id, file: `editorial-assets/${v.sha256}.${v.extension}` })) };
+    const metadata = { title: r.title, description: r.description, date: r.date, lastmod: a.approvedAt, draft: false, type: 'approved-states', url, editorial_approved: true, editorial_key: `${a.state}/${a.collection}/${a.id}`, editorial_hash: a.snapshotSha256, editorial_placements: a.placements, editorial_state: a.state, editorial_text: r.body, editorial_html: r.markdown_version === 2 ? renderEditorialV2(r, links) : renderBody(r.body, links), editorial_documents: s.capturedAssets.filter(v => v.mediaType === 'application/pdf').map(v => ({ label: v.id, file: `editorial-assets/${v.sha256}.${v.extension}` })) };
     if (r.event) Object.assign(metadata, { event_date: r.event.startsAt, event_end_date: r.event.endsAt, event_location: r.event.location });
     await writeOnce(output, `${relative}/index.md`, encode(metadata), seen);
   }
