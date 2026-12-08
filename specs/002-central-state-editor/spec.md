@@ -132,6 +132,8 @@ T030/C2: all editorial session/state/national endpoints and authorizers require 
 
 ## Assumptions
 
+Pilot publication clarification, 8 December 2026: the owner's request to publish the saved content refers to the West Bengal test article `pilot-access-test-20261201`, whose current Git record is `draft: false`. Publishing this state article means rebuilding the isolated West Bengal sandbox Pages preview from a fresh, exact-pinned state source revision and verifying the served state URL. It does not approve national placement, deploy the real main site, or claim that a portal save alone is live. If the source revision changes during preparation, rebuild from the new exact revision before release.
+
 Deployment clarification30 November2026: the next deliverable is an exact-target, disabled deployment/recovery plan under existing FR-012/FR-014 and T020/T024. Plan preparation is not authorization to apply migrations, bootstrap an owner or enable routes. The isolated pilot database is not a production backup. First deployment has no prior pilot Worker version to roll back to; recovery must pause the new service while preserving its data. See deployment-recovery-plan.md.
 
 - West Bengal is the initial pilot; expansion to Kerala follows acceptance, not automatic activation.
