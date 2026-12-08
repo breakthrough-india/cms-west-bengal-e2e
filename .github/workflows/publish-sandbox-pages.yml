@@ -25,6 +25,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - name: Install locked editorial parser dependencies
+        run: npm ci
       - name: Validate source and editorial contracts
         run: |
           node --test tests/*.test.mjs
